@@ -40,6 +40,8 @@ RUN find $HOME/Desktop -name "*.desktop" -type f -delete \
 # Keep the existing helper ID so persistent profiles selecting Chromium also benefit.
 COPY ["workspaces/Forescout Console/browser/kasm-open-browser", "/usr/local/bin/kasm-open-browser"]
 COPY ["workspaces/Forescout Console/browser/import-browser-passwords", "/usr/local/bin/import-browser-passwords"]
+COPY ["workspaces/Forescout Console/browser/stage-browser-passwords", "/usr/local/bin/stage-browser-passwords"]
+COPY ["workspaces/Forescout Console/browser/kasm_post_run_root.sh", "/dockerstartup/kasm_post_run_root.sh"]
 COPY ["workspaces/Forescout Console/browser/custom_startup.sh", "/dockerstartup/custom_startup.sh"]
 COPY ["workspaces/Forescout Console/browser/chromium.desktop", "/usr/share/xfce4/helpers/chromium.desktop"]
 RUN chmod 0755 /usr/local/bin/kasm-open-browser \
@@ -51,7 +53,7 @@ RUN find "$HOME/Desktop" -name "*.desktop" -type f -exec chmod 0755 {} + \
     && chown -R 1000:1000 "$HOME/Desktop" "$HOME/Forescout Console" \
     && chmod +x "$HOME/Forescout Console/GuiManager/current/Forescout Console" \
     && chmod 0755 /usr/local/bin/package-forescout-console \
-    && chmod 0755 /usr/local/bin/import-browser-passwords \
+    && chmod 0755 /usr/local/bin/import-browser-passwords /usr/local/bin/stage-browser-passwords /dockerstartup/kasm_post_run_root.sh \
     && chmod 0755 "$STARTUPDIR/custom_startup.sh" \
     && chown 1000:0 "$HOME" \
     && "$STARTUPDIR/set_user_permission.sh" "$HOME"

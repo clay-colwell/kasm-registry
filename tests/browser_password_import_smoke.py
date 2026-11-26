@@ -21,6 +21,8 @@ def main():
         env = dict(os.environ, HOME=tmp)
 
         def run(expected):
+            subprocess.run(['/usr/local/bin/stage-browser-passwords'], env=env, check=True,
+                           capture_output=True, text=True)
             result = subprocess.run([HELPER], env=env, capture_output=True, text=True, timeout=65)
             assert result.returncode == expected, result.stdout + result.stderr
             assert 'dummy-password' not in result.stdout + result.stderr
@@ -49,7 +51,9 @@ def main():
         run(0)
         assert rows() != first
         template.write_text('url,username,password\nhttps://csv-import.invalid,probe-user,template-password\n')
+        template.chmod(0o444)
         supply('stale-user-copy')
+        source.chmod(0o444)
         run(0)
         template_result = rows()
         template.write_text('url,username,password\nhttps://csv-import.invalid,probe-user,template-password\n')

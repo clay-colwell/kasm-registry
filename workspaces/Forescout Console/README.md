@@ -107,10 +107,13 @@ loopback HTTP server; no Enterprise Manager or SSO credentials are needed.
 
 On workspace startup, after `/usr/bin/desktop_ready` confirms the desktop is
 ready and before launching the Console, the image checks
-`/home/kasm-default-profile/.config/forescout/browser-passwords.csv`. If present, a short-lived
-headless Chromium process imports it into the normal browser profile. The helper
-then **deletes both the template CSV and its copy in the user profile whether import succeeds, fails, times out, or is skipped
-because the profile is locked**. If no file exists, it does nothing.
+`/home/kasm-default-profile/.config/forescout/browser-passwords.csv`. The root
+startup hook stages it into `/home/kasm-user/.config/forescout/browser-passwords.csv`
+as `kasm-user`, removes the template CSV, and makes the default-profile directory
+root-owned with mode `0700`. It then runs the headless importer as `kasm-user`,
+reading only the user-profile CSV. **The user-profile CSV is deleted whether
+import succeeds, fails, times out, or is skipped because the profile is locked.**
+If no CSV exists, import is skipped; template access is still restricted.
 Users do not need to open Chromium to trigger the import. Browser launches,
 including `kasm-open-browser`, do not check or import this file.
 
@@ -125,7 +128,7 @@ File Mapping > Add File Mapping**, configure:
 - Description: `Preload browser login credentials at workspace startup`
 - Destination Path: `/home/kasm-default-profile/.config/forescout/browser-passwords.csv`
 - Executable: `False`
-- Writable: `True`
+- Writable: `False`
 - Contents (replace the example URLs and credentials):
 
 ```csv
@@ -137,16 +140,16 @@ https://portal.example.com,analyst,REPLACE_WITH_PASSWORD
 No environment variable, Docker Run Config override, or Agent volume is needed.
 Map to the default-profile path above. Kasm copies it into
 `/home/kasm-user/.config/forescout/browser-passwords.csv` for fresh profiles.
-Existing Persistent Profiles skip that copy, so the helper reads the mapped
-template directly and imports into the current user's Chromium profile. It
-prefers the template if both files exist and deletes both after the attempt.
+Existing Persistent Profiles skip that copy, so the staging helper explicitly
+refreshes just this CSV from the template before the directory is restricted.
+The importer always reads the copy in `/home/kasm-user`, never the template.
 A manually supplied CSV in the running user's path is supported as a fallback.
 See [Kasm's profile mapping rules](https://docs.kasm.com/docs/how-to/workspaces-sessions/file-mappings).
-The CSV must
-be present before custom startup runs, readable by `kasm-user`, and its parent
-directory writable by `kasm-user` so deletion can succeed. Use a writable File
-Mapping rather than a read-only bind mount. The hidden `.config/forescout`
-directory keeps the file out of the Desktop and ordinary home-folder listing.
+The mapped file does not need to be writable: deletion depends on its parent
+directory's permissions. The image precreates the template directory with the
+required permissions; staging and all operations on user-profile paths run as
+`kasm-user`. Do not replace the File Mapping with a read-only bind mount, which
+can prevent removing the mounted file itself.
 
 Use standard CSV quoting for values containing commas or quotes. Managed
 bookmarks remain separate: the CSV URL should identify the actual login site,
@@ -176,12 +179,18 @@ entries there before relying on autofill; MFA and form behavior still depend on
 the target website.
 
 Rebuild/publish the image, pull the updated tag on the Agents, and create a new
-session to get this startup helper. Custom overrides of
-`/dockerstartup/custom_startup.sh` must call
-`/usr/bin/desktop_ready` first, then
-`/usr/local/bin/import-browser-passwords || true` before launching the Console or
-browser. Resuming an existing desktop does not necessarily rerun container
-startup; create a new session when changing the File Mapping.
+session to get this startup helper. Preserve the image's
+`/dockerstartup/kasm_post_run_root.sh`: it waits for desktop readiness, stages
+credentials, restricts the template, runs import as `kasm-user`, and signals
+`/run/forescout-startup-complete`. The custom startup script waits for this signal
+before launching the Console (up to 90 seconds). If you override either startup
+hook, retain this ordering. Generic Docker launches that do not invoke Kasm's
+root hook will not perform these steps automatically.
+
+Once the root hook finishes, ordinary workspace users cannot list or read
+`/home/kasm-default-profile`; root access can still read it. The user's live
+profile remains accessible. Resuming an existing desktop does not necessarily
+rerun container startup; create a new session when changing the File Mapping.
 
 ### Verified build and regression check
 
@@ -191,6 +200,9 @@ Tested the helper in a network-isolated disposable container using
 `157.0.8103.78-1.fc43.x86_64`. The regression checks absent files, native import
 into `Login Data`, repeated imports, password updates, deletion after success,
 invalid input and locked-profile skips, and browser process/lock cleanup.
+The root hook was also exercised with read-only, root-owned input in both
+fresh-copy and existing-profile scenarios: import used the user profile, both
+CSVs were deleted, and `kasm-user` could not read the template directory.
 Other Kasm tags/browser versions remain unverified; Chromium's
 `--import-passwords` support is build-dependent.
 
