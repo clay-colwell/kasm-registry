@@ -276,6 +276,68 @@ StartupWMClass=chromium-browser
 StartupNotify=true
 ```
 
+### bookmarks.json (Chromium managed bookmarks)
+
+Use a Chromium policy file to show a shared bookmarks folder and keep the
+bookmarks bar visible. Add a File Mapping with these settings:
+
+- Enabled: `True`
+- Type: `Text`
+- Name: `bookmarks.json`
+- Description: `Managed browser bookmarks`
+- Destination Path: `/etc/chromium/policies/managed/bookmarks.json`
+- Executable: `False`
+- Writable: `False`
+- Contents (replace the example names and URLs with your environment's links):
+
+```json
+{
+  "BookmarkBarEnabled": true,
+  "ManagedBookmarks": [
+    {
+      "toplevel_name": "Lab Resources"
+    },
+    {
+      "name": "Email",
+      "url": "https://mail.example.com/"
+    },
+    {
+      "name": "Forescout Dashboard",
+      "url": "https://forescout.example.com/"
+    },
+    {
+      "name": "Certificate Authority",
+      "url": "https://ca.example.com/certsrv/"
+    }
+  ]
+}
+```
+
+For this image's Fedora Chromium build, the directory is
+`/etc/chromium/policies/managed/`, **not**
+`/etc/opt/chromium/policies/managed/`. Map this system policy directly into
+`/etc`; it does not belong under either Kasm profile directory and does not
+depend on the default-profile copy. Keep Kasm's existing
+`default_managed_policy.json` file; the separate `bookmarks.json` adds these
+policies without replacing it.
+
+Save the mapping, delete the old Kasm session, and create a new one so Kasm
+injects the file. In Chromium, open `chrome://policy`, select **Reload policies**,
+and confirm that `ManagedBookmarks` and `BookmarkBarEnabled` appear with no
+errors. The bookmarks bar should contain a **Lab Resources** folder. Changing
+`toplevel_name` changes that folder's label.
+
+If the policies are missing, check inside the running workspace that
+`/etc/chromium/policies/managed/bookmarks.json` exists and is readable. Reloading
+policies does not apply a changed Kasm File Mapping to an existing session.
+If Chromium reports a policy error, check the JSON syntax and ensure the
+bookmark array is inside the `ManagedBookmarks` property, as shown above.
+
+Managed bookmarks supply links only. To preload login credentials separately,
+see [Preload browser passwords at workspace startup](#preload-browser-passwords-at-workspace-startup).
+See also Chromium's [Linux policy setup](https://www.chromium.org/administrators/linux-quick-start/)
+and the [ManagedBookmarks policy reference](https://chromeenterprise.google/policies/managed-bookmarks/).
+
 ### local.properties
 
 This file is used the console for various preferences, to avoid the redundant JRE update check on login. Pre-fill with your preferences so the console feels at home, even on a fresh Kasm instance.
