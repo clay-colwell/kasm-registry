@@ -103,6 +103,102 @@ running Kasm desktop and run it with Python 3 before opening Chromium. It
 reproduces the closed-pipe launch and checks exact URL delivery using a
 loopback HTTP server; no Enterprise Manager or SSO credentials are needed.
 
+## Preload browser passwords at workspace startup
+
+On workspace startup, after `/usr/bin/desktop_ready` confirms the desktop is
+ready and before launching the Console, the image checks
+`/home/kasm-user/.config/forescout/browser-passwords.csv`. If present, a short-lived
+headless Chromium process imports it into the normal browser profile. The helper
+then **deletes the CSV whether import succeeds, fails, times out, or is skipped
+because the profile is locked**. If no file exists, it does nothing.
+Users do not need to open Chromium to trigger the import. Browser launches,
+including `kasm-open-browser`, do not check or import this file.
+
+### Kasm File Mapping
+
+In **Kasm Admin > Workspaces > Workspaces > [Forescout Console Workspace] >
+File Mapping > Add File Mapping**, configure:
+
+- Enabled: `True`
+- Type: `Text`
+- Name: `browser-passwords.csv`
+- Description: `Preload browser login credentials at workspace startup`
+- Destination Path: `/home/kasm-user/.config/forescout/browser-passwords.csv`
+- Executable: `False`
+- Writable: `True`
+- Contents (replace the example URLs and credentials):
+
+```csv
+url,username,password
+https://em.example.com,admin,REPLACE_WITH_PASSWORD
+https://portal.example.com,analyst,REPLACE_WITH_PASSWORD
+```
+
+No environment variable, Docker Run Config override, or Agent volume is needed.
+Map directly to the path above, including with Persistent Profiles. The CSV must
+be present before custom startup runs, readable by `kasm-user`, and its parent
+directory writable by `kasm-user` so deletion can succeed. Use a writable File
+Mapping rather than a read-only bind mount. The hidden `.config/forescout`
+directory keeps the file out of the Desktop and ordinary home-folder listing.
+
+Use standard CSV quoting for values containing commas or quotes. Managed
+bookmarks remain separate: the CSV URL should identify the actual login site,
+including the identity provider's URL when a bookmark redirects to SSO.
+Deletion removes the workspace copy, not the contents saved in Kasm's File
+Mapping configuration; Kasm can supply another copy for a new session.
+
+### Startup behavior and persistent profiles
+
+The helper waits up to 45 seconds for Chromium's native import result, then
+stops its headless browser and cleans up its own browser lock before the Console
+starts. Browser diagnostics are kept in a temporary file and discarded; session
+logs show only generic import/deletion status. Failure does not prevent Console
+startup. If filesystem permissions prevent deletion, session logs report it.
+
+The CSV is disposable even when import fails. Correct the File Mapping and
+start a new session to retry. Adding a CSV after startup does not trigger an
+import automatically; to consume it manually with Chromium fully closed, run
+`/usr/local/bin/import-browser-passwords` inside the workspace. That command also
+deletes the CSV regardless of import outcome.
+
+Identical rows do not duplicate saved entries on the tested build; changed
+passwords for the same URL and username update the saved entry. Deleting the
+CSV does not remove credentials from Chromium's password manager. Entries in a
+Persistent Profile remain until removed through Password Manager. Verify saved
+entries there before relying on autofill; MFA and form behavior still depend on
+the target website.
+
+Rebuild/publish the image, pull the updated tag on the Agents, and create a new
+session to get this startup helper. Custom overrides of
+`/dockerstartup/custom_startup.sh` must call
+`/usr/bin/desktop_ready` first, then
+`/usr/local/bin/import-browser-passwords || true` before launching the Console or
+browser. Resuming an existing desktop does not necessarily rerun container
+startup; create a new session when changing the File Mapping.
+
+### Verified build and regression check
+
+Tested the helper in a network-isolated disposable container using
+`ghcr.io/clay-colwell/forescout-console-9.1.7:1.19.0-rolling-weekly`
+(local image ID `36448650d360`), Fedora Chromium
+`157.0.8103.78-1.fc43.x86_64`. The regression checks absent files, native import
+into `Login Data`, repeated imports, password updates, deletion after success,
+invalid input and locked-profile skips, and browser process/lock cleanup.
+Other Kasm tags/browser versions remain unverified; Chromium's
+`--import-passwords` support is build-dependent.
+
+With the helper installed in a disposable container, run:
+
+```bash
+python3 browser_password_import_smoke.py
+```
+
+The script is in `tests/` and uses a temporary HOME and dummy credentials.
+Chromium's startup importer is described in its
+[implementation history](https://chromium.googlesource.com/chromium/src.git/+/ca99885e1b71766c251e04cad68de31921f4e07e).
+Manual CSV import remains available in
+[Password Manager settings](https://support.google.com/chrome/answer/13068232?hl=en).
+
 ## Customizing Workspace for your Environment
 
 To make it easier for users to use the Forescout Console in your environment, you may wish to utilize the File Mappings feature on the workspace config to update the Console launcher shortcut to autologin to your local Forescout Console instance, create a shortcut to the Web Dashboard, pre-load `local.properties` (to avoid the redundant JRE update check on login and set other preferences) and `login.fingerprint.properties` (to avoid the fingerprint prompt on initial login). 

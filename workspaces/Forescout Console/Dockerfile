@@ -24,7 +24,7 @@ RUN dnf upgrade -y \
     && DISTRO=fedora43 SKIP_CLEAN=1 bash /tmp/install_vs_code.sh \
     && rm -f /tmp/install_vs_code.sh \
     && dnf clean all \
-    && mkdir -p ~/.config/xfce4 \
+    && mkdir -p ~/.config/xfce4 ~/.config/forescout \
     && echo "WebBrowser=chromium" > ~/.config/xfce4/helpers.rc
 
 COPY ["workspaces/Forescout Console/Background.png", "/usr/share/backgrounds/bg_default.png"]
@@ -39,6 +39,8 @@ RUN find $HOME/Desktop -name "*.desktop" -type f -delete \
 
 # Keep the existing helper ID so persistent profiles selecting Chromium also benefit.
 COPY ["workspaces/Forescout Console/browser/kasm-open-browser", "/usr/local/bin/kasm-open-browser"]
+COPY ["workspaces/Forescout Console/browser/import-browser-passwords", "/usr/local/bin/import-browser-passwords"]
+COPY ["workspaces/Forescout Console/browser/custom_startup.sh", "/dockerstartup/custom_startup.sh"]
 COPY ["workspaces/Forescout Console/browser/chromium.desktop", "/usr/share/xfce4/helpers/chromium.desktop"]
 RUN chmod 0755 /usr/local/bin/kasm-open-browser \
     && sed -i -E 's@^(Exec=)(/usr/bin/)?chromium-browser([[:space:]]|$)@\1/usr/local/bin/kasm-open-browser\3@' /usr/share/applications/chromium-browser.desktop
@@ -49,7 +51,7 @@ RUN find "$HOME/Desktop" -name "*.desktop" -type f -exec chmod 0755 {} + \
     && chown -R 1000:1000 "$HOME/Desktop" "$HOME/Forescout Console" \
     && chmod +x "$HOME/Forescout Console/GuiManager/current/Forescout Console" \
     && chmod 0755 /usr/local/bin/package-forescout-console \
-    && echo "/usr/bin/desktop_ready && eval \$(grep '^Exec=' \"\$HOME/Desktop/forescout.desktop\" | tail -1 | sed 's/^Exec=//' | sed 's/%[fFuU]//g') &" > "$STARTUPDIR/custom_startup.sh" \
+    && chmod 0755 /usr/local/bin/import-browser-passwords \
     && chmod 0755 "$STARTUPDIR/custom_startup.sh" \
     && chown 1000:0 "$HOME" \
     && "$STARTUPDIR/set_user_permission.sh" "$HOME"
