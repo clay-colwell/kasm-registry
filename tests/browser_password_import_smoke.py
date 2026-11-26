@@ -14,6 +14,9 @@ def main():
         home = Path(tmp)
         source = home / '.config/forescout/browser-passwords.csv'
         source.parent.mkdir(parents=True)
+        template = Path('/home/kasm-default-profile/.config/forescout/browser-passwords.csv')
+        assert not template.exists(), 'Use a disposable container without mapped credentials'
+        template.parent.mkdir(parents=True, exist_ok=True)
         profile = home / '.config/chromium'
         env = dict(os.environ, HOME=tmp)
 
@@ -21,7 +24,7 @@ def main():
             result = subprocess.run([HELPER], env=env, capture_output=True, text=True, timeout=65)
             assert result.returncode == expected, result.stdout + result.stderr
             assert 'dummy-password' not in result.stdout + result.stderr
-            assert not source.exists(), 'CSV was not deleted'
+            assert not source.exists() and not template.exists(), 'CSV copies were not deleted'
             return result
 
         def rows():
@@ -45,6 +48,16 @@ def main():
         supply('dummy-password-changed')
         run(0)
         assert rows() != first
+        template.write_text('url,username,password\nhttps://csv-import.invalid,probe-user,template-password\n')
+        supply('stale-user-copy')
+        run(0)
+        template_result = rows()
+        template.write_text('url,username,password\nhttps://csv-import.invalid,probe-user,template-password\n')
+        run(0)  # Persistent profile: template exists, no copied CSV.
+        assert rows() == template_result
+        template.write_text('invalid,headers\na,b\n')
+        supply()
+        run(1)  # Invalid template still consumes both copies.
         source.write_text('invalid,headers\na,b\n')
         run(1)
         lock = profile / 'SingletonLock'

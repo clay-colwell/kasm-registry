@@ -107,9 +107,9 @@ loopback HTTP server; no Enterprise Manager or SSO credentials are needed.
 
 On workspace startup, after `/usr/bin/desktop_ready` confirms the desktop is
 ready and before launching the Console, the image checks
-`/home/kasm-user/.config/forescout/browser-passwords.csv`. If present, a short-lived
+`/home/kasm-default-profile/.config/forescout/browser-passwords.csv`. If present, a short-lived
 headless Chromium process imports it into the normal browser profile. The helper
-then **deletes the CSV whether import succeeds, fails, times out, or is skipped
+then **deletes both the template CSV and its copy in the user profile whether import succeeds, fails, times out, or is skipped
 because the profile is locked**. If no file exists, it does nothing.
 Users do not need to open Chromium to trigger the import. Browser launches,
 including `kasm-open-browser`, do not check or import this file.
@@ -123,7 +123,7 @@ File Mapping > Add File Mapping**, configure:
 - Type: `Text`
 - Name: `browser-passwords.csv`
 - Description: `Preload browser login credentials at workspace startup`
-- Destination Path: `/home/kasm-user/.config/forescout/browser-passwords.csv`
+- Destination Path: `/home/kasm-default-profile/.config/forescout/browser-passwords.csv`
 - Executable: `False`
 - Writable: `True`
 - Contents (replace the example URLs and credentials):
@@ -135,7 +135,14 @@ https://portal.example.com,analyst,REPLACE_WITH_PASSWORD
 ```
 
 No environment variable, Docker Run Config override, or Agent volume is needed.
-Map directly to the path above, including with Persistent Profiles. The CSV must
+Map to the default-profile path above. Kasm copies it into
+`/home/kasm-user/.config/forescout/browser-passwords.csv` for fresh profiles.
+Existing Persistent Profiles skip that copy, so the helper reads the mapped
+template directly and imports into the current user's Chromium profile. It
+prefers the template if both files exist and deletes both after the attempt.
+A manually supplied CSV in the running user's path is supported as a fallback.
+See [Kasm's profile mapping rules](https://docs.kasm.com/docs/how-to/workspaces-sessions/file-mappings).
+The CSV must
 be present before custom startup runs, readable by `kasm-user`, and its parent
 directory writable by `kasm-user` so deletion can succeed. Use a writable File
 Mapping rather than a read-only bind mount. The hidden `.config/forescout`
@@ -144,7 +151,7 @@ directory keeps the file out of the Desktop and ordinary home-folder listing.
 Use standard CSV quoting for values containing commas or quotes. Managed
 bookmarks remain separate: the CSV URL should identify the actual login site,
 including the identity provider's URL when a bookmark redirects to SSO.
-Deletion removes the workspace copy, not the contents saved in Kasm's File
+Deletion removes both container copies, not the contents saved in Kasm's File
 Mapping configuration; Kasm can supply another copy for a new session.
 
 ### Startup behavior and persistent profiles
